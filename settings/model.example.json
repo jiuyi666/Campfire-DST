@@ -1,0 +1,13 @@
+{
+  "mode": "local",
+  "preset": "ollama",
+  "base": "http://127.0.0.1:11434/v1",
+  "model": "your-model-id",
+  "auth": "none",
+  "format": "json_schema",
+  "limitField": "max_tokens",
+  "maxTokens": 512,
+  "timeout": 15,
+  "cap": 0,
+  "economy": false
+}

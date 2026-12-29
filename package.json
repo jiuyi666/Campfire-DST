@@ -1,0 +1,18 @@
+{
+  "name": "campfire-dst-host",
+  "version": "1.4.0",
+  "license": "MIT",
+  "description": "Local host bridge and companion mod for Don't Starve Together",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings start.mjs",
+    "settings": "node --no-warnings start.mjs --settings",
+    "test": "node --no-warnings --test validation/*.test.mjs",
+    "test:settings": "node --no-warnings validation/settings.mjs",
+    "test:host": "node --no-warnings validation/host-roundtrip.mjs"
+  }
+}

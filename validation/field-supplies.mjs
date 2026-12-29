@@ -1,0 +1,231 @@
+// Reproducible incident drills. None of these fixtures enter the campaign scores.
+import assert from 'node:assert/strict'
+export const supplySuites=['wintercache','iceway','giantpath','giantfire','forgepack','nursery','rainwalk','stockcamp','winterweb','rescuepack','sharebulb','gatewinter','giantbreak','cavemeal','expandpack','packstone','lastbite','split','stores','rescuecrew','fishsticks','sequence','elephant']
+export async function checkSupplies(suite,{send,wait,order,check,record,lines,inspect}) {
+  send('Q:order("stop");TheSim:SetTimeScale(4)')
+  if(suite==='wintercache'||suite==='iceway'){
+    const stop=suite==='iceway'
+    send('TheWorld:PushEvent("ms_setseason","winter");TheSim:SetTimeScale(4)')
+    await check('季节已入冬',s=>s.season==='winter',8)
+    const run=t=>send(t.trim().replace(/\s*\n\s*/g,' '))
+    run(`
+      local m=Q.g.man;local l=Q.g.lin;local S=require("campfire_survival")
+      local f=Q:drop("firepit",0,-3);S.built(m,"camp",f);f.components.fueled:DoDelta(900)
+      S.built(m,"pot",Q:drop("cookpot",-4,2))
+      Q.locked=Q:drop("treasurechest",1,2);Q.store=Q:drop("treasurechest",-1,4)
+      S.built(m,"chest",Q.locked);S.built(m,"chest",Q.store)
+      local block=SpawnPrefab("ice");block.components.stackable:SetStackSize(15)
+      Q.locked.components.container:GiveItem(block);Q.locked.cf_reserved={ice=true}
+      for k=1,6 do local deposit=Q:drop("rock_ice",4+(k%3)*3,math.floor(k/3)*4-3) end
+      m.retryModel=math.huge;l.retryModel=math.huge
+      Q:give(m,"pickaxe");Q:give(m,"twigs",8);Q:give(m,"cutgrass",9);Q:give(m,"log",7)
+      Q:give(m,"axe");Q:give(m,"heatrock").components.temperature:SetTemperature(49);Q:give(m,"carrot",2)
+      m.paused=false;m.automatic=true
+      require("campfire_missions").start(m,{goal="${stop?'wood':'ice'}",qty=${stop?12:9}})
+    `)
+    if(stop)await wait(/ICE_STOP\s+man\s+wood\s+rock_ice/,10000)
+    const collected=await wait(/ICE_CACHE\s+man\s+\d+\s+\d+/,42000)
+    const n=Number(collected.match(/ICE_CACHE\s+man\s+(\d+)/)[1])
+    assert(n>=3)
+    if(!stop)await wait(/ICE_HOME\s+man/,13000)
+    record('deposit',await check('小满真挖冰，至少留一锅在公用箱，随身有余冰',s=>s.man.bag.pickaxe_uses<33&&s.man.bag.ice>=3,5))
+    run(`
+      Q:order("stop");local l=Q.g.lin
+      local _,reserved=Q.locked.components.container:Has("ice",1)
+      local _,n=Q.store.components.container:Has("ice",1)
+      print("CF_TEST_POTSTOCK",reserved,n)
+      Q:give(l,"smallmeat",1);l.inst.components.hunger:SetCurrent(47)
+      l.inst.cf.temperature=20;l.paused=false;l.action="stay";l.next=math.huge;l.retryModel=math.huge
+    `)
+    const initial=await wait(/CF_TEST_POTSTOCK\s+15\s+\d+/)
+    const count=Number(initial.trim().split(/\s+/).at(-1))
+    await wait(/WITHDRAW\s+lin\s+ice\s+3/,15000)
+    await wait(/COOKPOT\s+lin\s+smallmeat,ice,ice,ice\s+bunnystew/,18000)
+    record('dinner',await check('林野从公用箱取三块冰，兔肉炖菜出锅并进食后回到待命',s=>s.lin.hunger>80&&s.lin.action==='stay'&&!s.lin.bag.smallmeat&&!s.lin.bag.bunnystew,24))
+    send('local _,reserved=Q.locked.components.container:Has("ice",1);local _,n=Q.store.components.container:Has("ice",1);print("CF_TEST_STILL_RESERVED",reserved,n)')
+    const after=await wait(/CF_TEST_STILL_RESERVED\s+15\s+\d+/)
+    assert.equal(Number(after.trim().split(/\s+/).at(-1)),count-3)
+    assert(lines.some(l=>/ATE\s+campfire_lin\s+bunnystew/.test(l)))
+  }else if(suite==='forgepack'){
+    send('Q:order("lin");Q:order("stop");local a=Q.g.lin;local i=a.inst;local s=require("campfire_survival");Q.c1=Q:drop("treasurechest",3,1);Q.c2=Q:drop("treasurechest",-1,1);s.built(a,"chest",Q.c1);s.built(a,"chest",Q.c2);local function put(c,k,n) local o=SpawnPrefab(k);o.components.stackable:SetStackSize(n);assert(c.components.container:GiveItem(o)) end;put(Q.c1,"thulecite",4);put(Q.c1,"nightmarefuel",19);put(Q.c2,"thulecite",7);Q.c2.cf_reserved={thulecite=true};Q:give(a,"carrot",6);Q:give(a,"cutgrass",8);Q:give(a,"twigs",6);Q:give(a,"spear");Q:give(a,"pickaxe");Q:give(a,"lantern");Q:give(a,"flint",4);i.components.inventory:Equip(Q:give(a,"armorwood"));a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="crown",directed=true});print("CF_TEST_STASH",s.available(Q.c1,"thulecite"),s.available(Q.c1,"nightmarefuel"),s.available(Q.c2,"thulecite"))')
+    await wait(/CF_TEST_STASH\s+4\s+19\s+0/)
+    await wait(/FORGE_LOAD\s+lin\s+crown\s+thulecite\s+4/,12000)
+    await wait(/FORGE_LOAD\s+lin\s+crown\s+nightmarefuel\s+4/,12000)
+    send('Q:order("stop");Q:load();local s=require("campfire_survival");local _,reserve=Q.c2.components.container:Has("thulecite",1);print("CF_TEST_TAKEN",s.available(Q.c1,"thulecite"),s.available(Q.c1,"nightmarefuel"),reserve)')
+    await wait(/CF_TEST_TAKEN\s+0\s+15\s+7/)
+    record('forge',await check('准备做皇冠时下洞前取足四矿四燃料，余下十五燃料和玩家预留的七矿不动，重载保持',s=>s.lin.bag.thulecite===4&&s.lin.bag.nightmarefuel===4&&!s.lin.bag.ruinshat,8))
+  }else if(suite==='nursery'){
+    send('Q:order("lin");Q:order("stop");TheSim:SetTimeScale(4);local a=Q.g.lin;local i=a.inst;local S=require("campfire_survival");S.built(a,"science",Q:drop("researchlab",-4,1));Q:give(a,"poop",2);Q:give(a,"shovel");Q:give(a,"torch");Q:give(a,"cutgrass",6);Q:give(a,"twigs",4);Q:give(a,"carrot",5);local p=Q.pos;local d=FindWalkableOffset(p,0,51,48,true,true);assert(d);local center=p+d;Q.safeRoot=Q:drop("grass",0,3);for k=1,14 do local away=FindWalkableOffset(center,k*.45,4+k*.44,24,true,true);if away then local t=center+away;Q:drop(k%2==0 and "grass" or "sapling",t.x-p.x,t.z-p.z) end end;i.Transform:SetPosition(center:Get());a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="nursery",directed=true});print("CF_TEST_NURSERY",math.floor(math.sqrt(i:GetPosition():DistSq(p))))')
+    await wait(/ROOT_SET\s+lin/,22000)
+    await wait(/ROOT_FED\s+lin\s+poop\s+1/,15000)
+    await wait(/DONE\s+lin\s+nursery/,73000)
+    send('Q:order("stop");Q:load();local s={};require("campfire_nursery").describe(Q.g.lin,s);local n=0;for _,entry in ipairs(Q.g.transplants) do for _,v in ipairs(TheSim:FindEntities(entry.x,0,entry.z,.9,nil,{"INLIMBO"})) do if v.prefab==entry.key and v.components.pickable and not v.components.pickable:CanBeFertilized() then n=n+1 end end end;print("CF_TEST_ROOTS",s.nursery.grass,s.nursery.sapling,n,Q.safeRoot:IsValid())')
+    await wait(/CF_TEST_ROOTS\s+2\s+1\s+3\s+true/,11000)
+    record('roots',await check('野外挖草根和树苗，在自家营地附近实际栽下并用两份肥料，重载保留三株',s=>!s.lin.bag.poop&&!s.lin.bag.dug_grass&&!s.lin.bag.dug_sapling&&s.lin.bag.shovel_uses<=22,8))
+  }else if(suite==='rainwalk'){
+    send('Q:order("stop");local a,b=Q.g.lin,Q.g.man;local S=require("campfire_survival");S.built(a,"science",Q:drop("researchlab",-3,2));Q:give(a,"pigskin");Q:give(a,"silk",2);Q:give(a,"twigs",6);Q:give(a,"torch");Q:give(a,"carrot",3);Q:give(b,"carrot",3);TheWorld:PushEvent("ms_setseason","spring");TheSim:SetTimeScale(3);a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="umbrella",directed=true})')
+    await wait(/MADE\s+lin\s+umbrella/,21000)
+    send('local a,b=Q.g.lin,Q.g.man;local i=a.inst;local u=Q.vitals.find(i,"umbrella") or i.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS);assert(u and u.components.fueled);TheWorld:PushEvent("ms_forceprecipitation",true);local function test(n) if TheWorld.state.israining and i.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)==u then local f=u.components.fueled.currentfuel;local l,m=i.cf.wet,b.inst.cf.wet;i:DoTaskInTime(14,function() print("CF_TEST_RAIN",u.components.fueled.currentfuel<f,i.cf.wet-l<b.inst.cf.wet-m,math.floor(10*(i.cf.wet-l)),math.floor(10*(b.inst.cf.wet-m))) end) elseif n>0 then TheWorld:DoTaskInTime(.5,function()test(n-1)end) else print("CF_TEST_FAIL no umbrella") end end;test(38)')
+    await wait(/CF_TEST_RAIN\s+true\s+true/,18000)
+    record('gear',await check('春雨里消耗一猪皮、两蛛丝和六树枝制伞，实测撑伞掉耐久，淋湿慢于同场未撑伞同伴',s=>s.lin.bag.umbrella===1&&!s.lin.bag.pigskin&&!s.lin.bag.silk&&s.lin.bag.twigs===0,8))
+  }else if(suite==='stockcamp'){
+    send('Q:order("lin");Q:order("stop");local a=Q.g.lin;local S=require("campfire_survival");Q.box=Q:drop("treasurechest",3,1);S.built(a,"chest",Q.box);Q.privateBox=Q:drop("treasurechest",-3,1);Q.reserved=Q:drop("treasurechest",4,-3);S.built(a,"chest",Q.reserved);local sample=SpawnPrefab("cutgrass");sample.components.stackable:SetStackSize(30);Q.reserved.components.container:GiveItem(sample);Q.reserved.cf_reserved={cutgrass=true};for k=1,25 do Q:drop("grass",k-13,9);Q:drop("sapling",k-13,-9) end;Q:drop("log",-6,2,14);Q:give(a,"cutgrass",6);Q:give(a,"twigs",5);Q:give(a,"log",4);Q:give(a,"torch");Q:give(a,"carrot",6);a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="winterstock",project=true});TheSim:SetTimeScale(5)')
+    await wait(/STOCK_READY\s+lin\s+18\s+12\s+8/,68000)
+    send('Q:order("stop");local c=Q.reserved.components.container;local _,n=c:Has("cutgrass",1);print("CF_TEST_RESERVED",n,Q.privateBox.components.container:IsEmpty(),Q.box.components.container:Has("cutgrass",18))')
+    await wait(/CF_TEST_RESERVED\s+30\s+true\s+true/)
+    const state=await inspect()
+    assert(state.lin.bag.grass>=6&&state.lin.bag.twigs>=5&&(state.lin.bag.log||0)>=4)
+    assert(lines.filter(r=>r.includes('] GOT')&&r.includes('cutgrass')).length>=15)
+    record('stored',state)
+    console.log('PASS 采集柴草后实际入库，个人背包保留应急量，私人箱和预留草料原样')
+  }else if(suite==='winterweb'){
+    send('Q:order("lin");Q:order("stop");TheWorld:PushEvent("ms_setseason","winter");TheSim:SetTimeScale(4)')
+    await check('冬天没有随身食物',s=>s.season==='winter'&&s.lin.bag.food===0,12)
+    send('local a=Q.g.lin;local i=a.inst;local p=Q.pos;local S=require("campfire_survival");S.built(a,"pot",Q:drop("cookpot",-3,0));S.built(a,"camp",Q:drop("firepit",-3,-3));S.inspect(Q.g,true).camp.components.fueled:DoDelta(650);for _,e in ipairs(TheSim:FindEntities(p.x,0,p.z,72,nil,{"INLIMBO"})) do if e.components.pickable and (e.prefab=="carrot_planted" or string.match(e.prefab,"^berrybush")) or e.components.inventoryitem and Q.vitals.edible(e) then e:Remove() end end;for k=1,6 do local d=FindWalkableOffset(Q.pos,k*PI/3,26,36,true,true);if d then local o=Q:drop("spiderden",d.x,d.z);o:ListenForEvent("creepactivate",function(_,data) if data and data.target==i then print("CF_TEST_FOODWEB") end end) end end;Q:give(a,"ice",6);Q:give(a,"spear");Q:give(a,"torch");Q:give(a,"log",4);Q:give(a,"twigs",4);Q:give(a,"cutgrass",6);i.components.inventory:Equip(Q:give(a,"armorwood"));i.components.inventory:Equip(Q:give(a,"footballhat"));i.components.hunger:SetCurrent(57);a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="food",method="huntFood"});a.job.emergency=true;print("CF_TEST_DEN_SEEN",require("campfire_research").nearest(a,{"den"})~=nil)')
+    await wait(/WINTER_WEB\s+lin/,20000)
+    await wait(/PREY\s+lin\s+spider/,45000)
+    await wait(/LOOT\s+lin\s+monstermeat/,105000)
+    await wait(/COOKPOT\s+lin\s+monstermeat,ice,ice,ice\s+meatballs/,62000)
+    await wait(/ATE.*meatballs/,24000)
+    assert(!lines.some(l=>/PREY\s+lin\s+spiderden/.test(l)))
+    record('fed',await check('冬季取蜘蛛掉落的怪物肉，和冰一起做肉丸，实际吃下，未拆蜘蛛巢',s=>s.lin.hunger>68&&!s.lin.down&&(s.lin.bag.ice||0)<=3,9))
+  }else if(suite==='sharebulb'){
+    send('local a,b=Q.g.lin,Q.g.man;local g=Q.g;g.mode="radio";require("campfire_journey").begin(g);b.inst.Transform:SetPosition((a.inst:GetPosition()+Vector3(1.7,0,0)):Get());Q.sun=Q:give(a,"lantern");Q.dim=Q:give(b,"lantern");Q.dim.components.fueled:SetPercent(.05);Q:give(a,"lightbulb",2);Q.fuel=Q.dim.components.fueled.currentfuel;Q.unit=Q.vitals.find(a.inst,"lightbulb").components.fuel.fuelvalue;local inv=b.inst.components.inventory;while not inv:IsFull() do Q:give(b,"axe") end;for _,x in ipairs({a,b}) do x.paused=false;x.retryModel=math.huge;x.next=math.huge;x.action="wait" end;print("CF_TEST_BULBS",inv:IsFull(),Q.fuel,Q.unit)')
+    await wait(/CF_TEST_BULBS\s+true/)
+    await wait(/LEND_BULB\s+lin\s+man/,11000)
+    send('Q:order("stop");local fuel=Q.dim.components.fueled.currentfuel;print("CF_TEST_TOPPED",math.abs(fuel-Q.fuel-Q.unit)<.02,Q.vitals.count(Q.g.lin.inst,"lightbulb"),Q.vitals.count(Q.g.man.inst,"lightbulb"))')
+    await wait(/CF_TEST_TOPPED\s+true\s+1\s+0/)
+    record('bulb',await check('小满满包时，林野靠近并实际消耗一颗荧光果给她的提灯加油',s=>s.man.bag.lantern_pct>15&&s.lin.bag.lightbulb===1&&s.lin.bag.lantern_pct===100,7))
+  }else if(suite==='gatewinter'){
+    send('TheWorld:PushEvent("ms_setseason","winter");Q:order("stop")')
+    await check('进入冬季',s=>s.season==='winter',9)
+    send('local a=Q.g.lin;local g=Q.g;require("campfire_journey").begin(g);a.retryModel=math.huge;Q:give(a,"spear");Q:give(a,"torch");Q:give(a,"carrot",3);Q:give(a,"pickaxe");Q:give(a,"twigs",5);Q:give(a,"cutgrass",4);require("campfire_missions").start(a,{goal="descend",project=true});a.paused=false')
+    await wait(/REPACK\s+lin/,11000)
+    record('winter',await check('队伍缺暖石，停止自动下洞集合以便重新安排过冬准备',s=>!s.lin.job&&s.lin.last.includes('暖石'),9))
+  }else if(suite==='giantpath'||suite==='giantfire'){
+    const fire=suite==='giantfire'
+    send('Q:order("lin");Q:order("stop");TheSim:SetTimeScale(2);local a=Q.g.lin;a.retryModel=math.huge;local i=a.inst;local p=Q.pos;local d;for t=0,47 do local v=Vector3(math.cos(t*PI/24),0,math.sin(t*PI/24));local ok=true;for k=0,63,3 do if not TheWorld.Map:IsPassableAtPoint((p+v*k):Get()) then ok=false;break end end;for k=-24,24,4 do if not TheWorld.Map:IsPassableAtPoint((p+v*31+Vector3(-v.z,0,v.x)*k):Get()) then ok=false end end;if ok then d=v;break end end;assert(d,"CF_TEST_FAIL no land corridor");Q.d=d;Q.hot=Q:drop("firepit",0,0);require("campfire_survival").built(a,"camp",Q.hot);Q.hot.components.fueled:DoDelta(20000);i.Transform:SetPosition((p+d*58):Get());Q:give(a,"log",6);TheWorld:PushEvent("ms_setclocksegs",{day=10,dusk=1,night=5});TheWorld:PushEvent("ms_setphase","dusk");TheWorld:PushEvent("ms_setseason","winter")')
+    await check('布置黄昏返程',s=>s.phase==='dusk'&&s.season==='winter',8)
+    send('local i=Q.g.lin.inst;local d=Q.d;Q.big=Q:animal("deerclops",d.x*31,d.z*31);Q.big:StopBrain();Q.min=100;print("CF_TEST_OBSTACLE",Q.big:HasTag("_combat"),Q.big:HasTag("invisible"),i:IsNear(Q.big,31),Q.big.prefab);i:DoPeriodicTask(.15,function() if Q.big:IsValid() then Q.min=math.min(Q.min,math.sqrt(i:GetDistanceSqToInst(Q.big))) end end)')
+    if(fire)send('local a=Q.g.lin;local d=Q.d;Q:give(a,"cutgrass",1);Q:give(a,"meat",2);a.inst.components.hunger:SetCurrent(36);a.inst.cf.temperature=8;for k=60,62,2 do local e=Q:drop("grass",d.x*k,d.z*k);e.components.pickable:Regen() end')
+    send('local a=Q.g.lin;a.automatic=false;a.paused=false;require("campfire_missions").start(a,{goal="boards",qty=20,directed=true});print("CF_TEST_BLOCK",a.job.goal,a.job.target,math.floor(Q.min))')
+    await wait(/GIANT_SEEN\s+lin\s+deerclops/,8000)
+    if(fire){
+      await wait(/FIELD_FUEL\s+lin\s+cutgrass/,9500)
+      await wait(/FIELD_FIRE\s+lin\s+\S+\s+giant/,13000)
+      await wait(/ROAST\s+lin\s+cookedmeat/,15000)
+      record('heated',await check('巨鹿挡路时补草、生火、烤肉，原单保留',s=>s.lin.distance>35&&s.lin.temp>=14&&s.lin.job==='boards'&&s.lin.target===20&&s.lin.bag.log<=4,22))
+    }else{
+      await wait(/GIANT_BYPASS\s+lin\s+deerclops/,13000)
+      record('home',await check('绕开巨鹿回到真火坑旁，制板单仍在',s=>s.lin.distance<5&&s.lin.job==='boards'&&s.lin.target===20&&s.lin.hp>150,28))
+    }
+    send('print("CF_TEST_CLEAR",math.floor(Q.min),Q.min>19,Q.g.lin.job and Q.g.lin.job.directed,Q.big:IsValid())')
+    await wait(/CF_TEST_CLEAR\s+\d+\s+true\s+true\s+true/,3600)
+    assert(!lines.some(l=>l.includes('DARK_DAMAGE')||l.includes('WEATHER_DAMAGE')))
+  }else if(suite==='giantbreak'){
+    send('TheWorld:PushEvent("ms_setseason","winter");print("CF_TEST_WINTER",TheWorld.state.season)')
+    await check('巨鹿出现前已经进入冬季',s=>s.season==='winter',8)
+    send('local a=Q.g.lin;local i=a.inst;a.retryModel=math.huge;TheSim:SetTimeScale(2);local coat=Q:give(a,"armorwood");coat.components.armor:SetPercent(.19);i.components.inventory:Equip(coat);Q:give(a,"footballhat");Q:give(a,"spear").components.finiteuses:SetUses(79);Q:give(a,"pickaxe");Q:give(a,"ice",1);Q:give(a,"twigs",4);Q:give(a,"cutgrass",4);Q:give(a,"carrot",2);Q.enemy=Q:animal("deerclops",10,0);Q:drop("rock_ice",7,2);require("campfire_missions").start(a,{goal="ice",directed=true,qty=8});a.paused=false;Q.enemy.components.combat:SetTarget(i);Q.startdist=i:GetDistanceSqToInst(Q.enemy);print("CF_TEST_NEAR",math.sqrt(Q.startdist),Q.enemy:HasTag("_combat"),Q.enemy:HasTag("invisible"),Q.enemy:HasTag("companion"))')
+    await wait(/GIANT_SPACE\s+lin\s+deerclops\s+\d+\s+ice/,13000)
+    record('escaped',await check('挖冰中突遇巨鹿，未获出击指令时带着原委托撤离',s=>s.lin.distance>13&&s.lin.hp>130&&!s.lin.down&&s.lin.job==='ice'&&s.lin.target===8&&s.lin.bag.footballhat_pct>0,12))
+    send('local i=Q.g.lin.inst;print("CF_TEST_ESCAPED",i:GetDistanceSqToInst(Q.enemy)>Q.startdist,not Q.g.lin.duel,Q.g.lin.job.directed)')
+    await wait(/CF_TEST_ESCAPED\s+true\s+true\s+true/)
+  }else if(suite==='cavemeal'){
+    send('local a=Q.g.lin;local i=a.inst;TheSim:SetTimeScale(2);i.components.hunger:SetCurrent(38);a.retryModel=math.huge;Q.moss=Q:drop("lichen",1,1);Q.moss.components.pickable:Regen();Q.before=i.cf.spirit;require("campfire_missions").start(a,{goal="food",qty=3});a.paused=false;print("CF_TEST_PLANT",Q.moss.components.pickable.product,Q.before)')
+    await wait(/CF_TEST_PLANT\s+cutlichen/)
+    await wait(/ATE\s+campfire_lin\s+cutlichen/,17000)
+    send('local a=Q.g.lin;print("CF_TEST_CUT",not Q.moss.components.pickable:CanBePicked(),a.inst.cf.spirit<Q.before,a.inst.components.hunger.current>45,Q.vitals.count(a.inst,"cutlichen"))')
+    await wait(/CF_TEST_CUT\s+true\s+true\s+true\s+0/)
+    record('lichen',await check('采苔藓后真实进食，饱食增加，精神扣除，背包无残余',s=>s.lin.hunger>45&&!s.lin.bag.cutlichen,5))
+  }else if(suite==='expandpack'||suite==='packstone'){
+    // P08, winter preparations: keep every slot occupied. Two spears have
+    // 214 real strikes between them and the worn body piece is equipped.
+    send('local a=Q.g.lin;local i=a.inst;local inv=i.components.inventory;local s=require("campfire_survival");s.built(a,"lab",Q:drop("researchlab2",-3,1));Q.box=Q:drop("treasurechest",2,-1);s.built(a,"chest",Q.box);i.components.hunger:SetCurrent(146);local coat=Q:give(a,"armorwood");coat.components.armor:SetPercent(.45);inv:Equip(coat);Q:give(a,"spear").components.finiteuses:SetUses(115);Q:give(a,"spear").components.finiteuses:SetUses(99);for _,t in ipairs({{"cutgrass",6},{"log",4},{"axe",1},{"lantern",1},{"pickaxe",1},{"armorwood",1},{"flint",3},{"twigs",5},{"torch",1},{"lightbulb",3},{"cookedsmallmeat",1},{"berries",2}}) do Q:give(a,t[1],t[2]) end;while not inv:IsFull() do Q:give(a,"axe") end;print("CF_TEST_PACK",inv:NumItems(),inv:IsFull(),Q.vitals.bag(i).spear_uses)')
+    await wait(/CF_TEST_PACK\s+\d+\s+true\s+214/)
+    if(suite==='expandpack'){
+      send('local a=Q.g.lin;local box=Q.box.components.container;local wood=SpawnPrefab("log");wood.components.stackable:SetStackSize(8);box:GiveItem(wood);for n=2,9 do box:GiveItem(SpawnPrefab("axe")) end;require("campfire_missions").start(a,{goal="chest",project=true});print("CF_TEST_EXPAND",box:IsFull(),a.job.extendFrom);a.paused=false')
+      await wait(/CF_TEST_EXPAND\s+true\s+1/)
+      await wait(/WITHDRAW\s+lin\s+log\s+8/,18000)
+      await wait(/MADE\s+lin\s+treasurechest/,18000)
+      send('Q:order("stop");local s=require("campfire_survival");s.inspect(Q.g,true);print("CF_TEST_LOCKERS",#s.stores(Q.g),Q.vitals.count(Q.g.lin.inst,"log"),s.stock(Q.g,"log")==nil)')
+      await wait(/CF_TEST_LOCKERS\s+2\s+0\s+true/)
+      assert.equal(lines.filter(l=>l.includes('] MADE')&&l.includes('treasurechest')).length,1)
+      record('expanded',await check('满包从原箱取八木，与随身四木合成第二只箱子',s=>s.camp.chest&&!s.lin.bag.log&&s.lin.bag.spear_uses===214,8))
+    }else{
+      send('local a=Q.g.lin;local box=Q.box.components.container;local rock=SpawnPrefab("rocks");rock.components.stackable:SetStackSize(10);box:GiveItem(rock);require("campfire_missions").start(a,{goal="heatrock",project=true});a.paused=false')
+      await wait(/STOW\s+lin\s+spear\s+1/,18000)
+      await wait(/MADE\s+lin\s+heatrock/,20000)
+      send('Q:order("stop");local a=Q.g.lin;local stored=Q.box.components.container:FindItem(function(o)return o.prefab=="spear" end);print("CF_TEST_SPARE",Q.vitals.bag(a.inst).spear_uses,stored and stored.components.finiteuses:GetUses(),Q.vitals.count(a.inst,"pickaxe"),Q.vitals.count(a.inst,"heatrock"))')
+      await wait(/CF_TEST_SPARE\s+115\s+99\s+0\s+1/)
+      record('stone',await check('先收纳备用矛再取十石，消耗镐制作暖石，保留主武器与护甲',s=>s.lin.bag.heatrock===1&&s.lin.bag.spear===1&&s.lin.bag.armor_pct>=40,8))
+    }
+    assert(!lines.some(l=>l.includes('] NO_SPACE')))
+  }else if(suite==='sequence'){
+    send('Q:order("man");Q:order("stop");TheSim:SetTimeScale(5);Q:resources();Q:sites(18);Q:veins(12);for k=1,12 do Q:drop("flint",-13+2*k,3) end;Q.box=Q:drop("treasurechest",3,-2);Q:drop("firepit",1,-2);Q.g.mode="radio"')
+    order('小满，先做4块木板给我，再弄3个金子放篝火旁的箱子里')
+    await wait(/ORDER\s+man\s+boards\s+\S*\s+4/,9000)
+    record('progress',await check('先接木板单，在准备科技台或斧头时仍保留后续任务',s=>s.man.job==='boards'&&s.man.target===4,38))
+    order('小满，这4块木板怎么还没做好啊')
+    await wait(/ORDER\s+man\s+status/,12000)
+    send('Q:load();local a=Q.g.man;local j=a.job;local next=j and j.thenOrder;print("CF_TEST_NEXT",next and next.goal,next and next.qty,next and next.destination)')
+    await wait(/CF_TEST_NEXT\s+gold\s+3\s+chest/,11000)
+    const done=await wait(/RECEIPT\s+man\s+boards\s+4\s+0\s+4/,110000)
+    const start=await wait(/NEXT_STAGE\s+man\s+boards\s+gold\s+3/,15000)
+    assert(lines.indexOf(done)<lines.indexOf(start))
+    await wait(/RECEIPT\s+man\s+goldnugget\s+3\s+3\s+0/,97000)
+    record('sequence',await check('先交四块板给玩家，再把三金存进箱，催单和读档都不中断',s=>s.ledger.boards.floor===4&&s.ledger.goldnugget.box===3,10))
+    assert.equal(lines.filter(l=>l.includes('] NEXT_STAGE')).length,1)
+  }else if(suite==='elephant'){
+    send('Q:order("man");Q:order("stop");TheSim:SetTimeScale(4);local a=Q.g.man;Q:gear(a);local s=require("campfire_survival");s.built(a,"science",Q:drop("researchlab",3,-4));s.built(a,"pot",Q:drop("cookpot",4,5));Q:give(a,"spear");a.inst.components.inventory:Equip(Q:give(a,"armorwood"));Q:give(a,"monstermeat",2);Q:give(a,"berries",4);local d=FindWalkableOffset(Q.pos,0,24,32,true,true);assert(d);Q.el=Q:animal("koalefant_summer",d.x,d.z);print("CF_TEST_ELEPHANT",Q.el.components.health.currenthealth)')
+    order('小满，帮我做两碗肉汤，省点肉')
+    await wait(/PREY\s+man\s+koalefant_summer/,92000)
+    await wait(/LOOT\s+man\s+meat/,18000)
+    await wait(/RECEIPT\s+man\s+bonestew\s+2/,92000)
+    record('cook',await check('开局没有大肉，实际击败野生夏象、取肉、做两份炖肉汤交货',s=>s.drops.bonestew===2&&!s.man.down,10))
+  }else if(suite==='lastbite'){
+    // Reproduce an actor waiting on inference, with a live catch in a full pack.
+    send('local a=Q.g.lin;local i=a.inst;local inv=i.components.inventory;Q:give(a,"rabbit");Q:give(a,"tophat");Q:give(a,"livinglog",3);for n=inv:NumItems()+1,inv:GetNumSlots() do Q:give(a,"axe") end;assert(inv:IsFull());a.next=math.huge;a.pending=GetTime()+60;a.paused=false;i.components.hunger:SetCurrent(5);print("CF_TEST_STUCK",inv:NumItems(),inv:IsFull())')
+    await wait(/CF_TEST_STUCK\s+\d+\s+true/)
+    await wait(/USE_CATCH\s+lin/)
+    await wait(/RATION.*smallmeat|ATE.*smallmeat/)
+    record('saved',await check('满背包等模型时把活兔处理成肉，饥饿值回升，活木和礼帽保留',s=>!s.lin.down&&s.lin.hp>=170&&s.lin.hunger>9&&!s.lin.bag.rabbit&&s.lin.bag.tophat===1&&s.lin.bag.livinglog===3,10))
+  }else if(suite==='stores'){
+    send('local a=Q.g.lin;local S=require("campfire_survival");Q.box1=Q:drop("treasurechest",3,1);Q.box2=Q:drop("treasurechest",3,-3);Q.playerbox=Q:drop("treasurechest",-1,0);S.built(a,"chest",Q.box1);S.built(a,"chest",Q.box2);for k=1,9 do Q.box1.components.container:GiveItem(SpawnPrefab("axe")) end;Q:give(a,"nightmarefuel",5);Q:give(a,"purplegem");Q:give(a,"livinglog",3);Q:give(a,"nitre",6);local inv=a.inst.components.inventory;for k=inv:NumItems()+1,inv:GetNumSlots() do Q:give(a,"axe") end;local M=require("campfire_missions");M.start(a,{goal="shadow",project=true});a.paused=false;print("CF_TEST_SORT",inv:IsFull(),#S.stores(Q.g))')
+    await wait(/CF_TEST_SORT\s+true\s+2/)
+    await wait(/STOW\s+lin\s+nitre\s+6/,17000)
+    send('Q:order("stop");local s=require("campfire_survival");local a=Q.g.lin;local g=Q.g;local box=Q.box2.components.container;local v=SpawnPrefab("purplegem");box:GiveItem(v);Q.box2.cf_reserved={purplegem=true};local pool=require("campfire_support").pool(a);print("CF_TEST_STORAGE",Q.playerbox.components.container:IsEmpty(),s.stock(g,"nitre")==Q.box2,s.stock(g,"purplegem")==nil,box:Has("nitre",6),pool.box.purplegem==nil,box:Has("purplegem",1))')
+    await wait(/CF_TEST_STORAGE\s+true\s+true\s+true\s+true\s+true\s+true/)
+    record('sorted',await check('第一箱满时把硝石存第二箱，保留四本料，玩家箱未动，已交付货物不借用',s=>!s.lin.bag.nitre&&s.lin.bag.purplegem===1&&s.lin.bag.nightmarefuel===5&&s.lin.bag.livinglog===3,9))
+  }else if(suite==='split'){
+    send('local a,b=Q.g.lin,Q.g.man;Q.g.mode="radio";local S=require("campfire_survival");S.built(a,"science",Q:drop("researchlab",-4,0));S.built(a,"lab",Q:drop("researchlab2",-4,4));S.built(a,"magic",Q:drop("researchlab4",0,4));S.built(a,"camp",Q:drop("firepit",-6,-4));S.built(a,"chest",Q:drop("treasurechest",4,4));S.built(a,"pot",Q:drop("cookpot",0,-4));S.inspect(Q.g,true);require("campfire_journey").begin(Q.g);Q:give(a,"nightmarefuel",7);Q:give(a,"livinglog",3);Q:give(b,"purplegem");Q:give(b,"livinglog",3);for _,x in ipairs({a,b}) do Q:give(x,"carrot",4);Q:give(x,"twigs",3);Q:give(x,"cutgrass",3);Q:give(x,"log",4) end;local p=Q.pos;local d=FindWalkableOffset(p,0,60,32,true,true);assert(d);b.inst.Transform:SetPosition((p+d):Get());b.action="wait";b.next=math.huge;b.paused=false;b.automatic=true;a.paused=false;a.next=0;print("CF_TEST_APART",math.floor(math.sqrt(a.inst:GetDistanceSqToInst(b.inst))))')
+    const apart=await wait(/CF_TEST_APART/)
+    assert(Number(apart.trim().split(/\s+/).at(-1))>42)
+    await wait(/DAY_PLAN\s+lin\s+\d+\s+shadow/,35000)
+    await wait(/HANDOFF\s+man\s+lin\s+purplegem\s+1/,55000)
+    await wait(/TECH_COST\s+lin\s+researchlab3\s+livinglog=3,nightmarefuel=7,purplegem=1/,55000)
+    record('built',await check('模型看见异地搭档的紫宝石，当面凑齐四本材料再回营建造',s=>s.camp.shadow&&!s.lin.bag.nightmarefuel&&!s.man.bag.purplegem&&!s.lin.bag.purplegem&&((s.lin.bag.livinglog||0)+(s.man.bag.livinglog||0)===3),15))
+    assert(!lines.some(l=>l.includes('] PORTAL_READY')))
+  }else if(suite==='rescuepack'){
+    send('local a,b=Q.g.lin,Q.g.man;Q.g.mode="radio";for _,e in ipairs(TheSim:FindEntities(Q.pos.x,0,Q.pos.z,65,nil,{"INLIMBO"})) do if e.prefab=="grass" and e.components.pickable then e.components.pickable:MakeEmpty() elseif e.prefab=="cutgrass" then e:Remove() end end;Q:give(a,"spidergland");Q:give(a,"carrot",3);Q:give(a,"torch");Q:give(a,"twigs",5);Q:give(b,"cutgrass",4);Q:give(b,"pickaxe").components.finiteuses:SetUses(24);local d=FindWalkableOffset(Q.pos,0,21,32,true,true);assert(d);b.inst.Transform:SetPosition((Q.pos+d):Get());b.inst.components.health:DoDelta(-500,false,"test");print("CF_TEST_PATIENT",b.inst.cf.down,Q.vitals.count(b.inst,"cutgrass"));a.paused=false;a.retryModel=math.huge;require("campfire_missions").start(a,{goal="rescuecrew",directed=true})')
+    await wait(/CF_TEST_PATIENT\s+true\s+4/)
+    await wait(/RESCUE_SUPPLY\s+man\s+lin\s+cutgrass\s+3/,18000)
+    await wait(/HEART_COST\s+lin\s+40/,14000)
+    await wait(/RESCUE_OK\s+lin\s+man/,8000)
+    record('rescued',await check('林野带腺体靠近倒地的小满，从她行囊取三草做心并实际救起，剩一草和原镐',s=>!s.man.down&&s.man.hp>=50&&s.lin.hp===135&&!s.lin.bag.spidergland&&!s.lin.bag.reviver&&s.man.bag.grass===1&&s.man.bag.pickaxe_uses===24,10))
+  }else if(suite==='rescuecrew'){
+    send('local a,b=Q.g.lin,Q.g.man;Q.g.mode="radio";Q:give(a,"spidergland");Q:give(a,"cutgrass",3);Q:give(a,"carrot",4);Q:give(a,"twigs",2);Q:give(a,"log",4);local p=Q.pos;local d=FindWalkableOffset(p,0,38,32,true,true);assert(d);b.inst.Transform:SetPosition((p+d):Get());b.inst.components.health:DoDelta(-500,false,"test");print("CF_TEST_INJURED",b.inst.cf.down,a.inst:IsNear(b.inst,18));a.paused=false;a.next=0')
+    await wait(/CF_TEST_INJURED\s+true\s+false/)
+    await wait(/DAY_PLAN\s+lin\s+\d+\s+rescuecrew/,30000)
+    await wait(/HEART_COST\s+lin\s+40/,40000)
+    await wait(/RESCUE_OK\s+lin\s+man/,9000)
+    record('rescued',await check('倒地后由搭档自行赶来，真扣腺体、三草和四十血，交接救赎之心',s=>!s.man.down&&s.man.hp>=50&&s.lin.hp===135&&!s.lin.bag.spidergland&&s.lin.bag.grass===0&&!s.lin.bag.reviver,10))
+  }else if(suite==='fishsticks'){
+    send('Q:order("man");Q:order("stop");TheWorld:PushEvent("ms_setseason","spring");local a=Q.g.man;local S=require("campfire_survival");S.built(a,"science",Q:drop("researchlab",-5,1));S.built(a,"pot",Q:drop("cookpot",-5,-3));Q.pond=Q:drop("pond",7,0);Q:give(a,"silk",2);Q:give(a,"twigs",7);Q:give(a,"cutgrass",6);Q:give(a,"ice",2);print("CF_TEST_FISH",Q.pond.components.fishable.fishleft)')
+    order('小满，帮我做一份炸鱼排，做好给我')
+    await wait(/LANDED_FISH\s+man\s+pondfish/,51000)
+    await wait(/CLEAN_FISH\s+man\s+pondfish/,15000)
+    await wait(/COOKPOT\s+man\s+.*fishmeat_small/,40000)
+    await wait(/RECEIPT\s+man\s+fishsticks\s+1/,40000)
+    record('fishsticks',await check('自制钓竿后钓鱼处理，配一树枝两冰做炸鱼排交付',s=>s.drops.fishsticks===1&&s.man.bag.fishingrod_uses===8&&!s.man.bag.ice,15))
+  }
+}
