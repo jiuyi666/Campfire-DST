@@ -16,13 +16,36 @@ internal static class Speech
         "林野砍两棵树","小满去找食物","林野建科学机器","小满建火坑","做个箱子","建炼金引擎","你们不用一直跟着我","林野你砍树了吗"
     };
 
-    internal static SpeechRecognitionEngine Recognizer(bool commandsOnly)
+    internal static SpeechRecognitionEngine Recognizer(bool commandsOnly,bool foodOnly=false)
     {
         var installed = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(item => item.Culture.Name == "zh-CN");
         if (installed == null) throw new InvalidOperationException("缺少本地简体中文语音识别组件");
         var engine = new SpeechRecognitionEngine(installed);
         var grammar = new GrammarBuilder { Culture = installed.Culture };
+#if SYSTEM_SPEECH
+        var instructions=new Choices(Commands);
+        instructions.Add("你们自己分工建家","你俩自己分工建家","你们今天过得怎么样","你们自己去找吃的","建一个火坑","帮我建家",
+            "帮我把东西放进箱子里","你们两个跟着我","你们先原地等我","回家吧","去营地等我","你们还好吗","今天辛苦了","都回来吧");
+        var order=new GrammarBuilder {Culture=installed.Culture};
+        order.Append(new Choices("小满","林野"));
+        order.Append(new Choices("去做","做","帮我做","去拿","帮我拿","去弄","去找","去挖","挖","帮我弄","弄","去砍","砍","拿","帮我找","去收集"));
+        order.Append(new Choices("一","两","二","三","四","五","六","七","八","九","十","十一","十二","十五","二十","三十","四十"));
+        order.Append(new Choices("个","块","根","棵","份"),0,1);
+        order.Append(new Choices("木板","金子","金块","木头","树枝","石头","树","草","浆果","燧石","猪皮","木炭"));
+        order.Append(new Choices("拿回来给我","放到箱子里","放进箱子里","放到篝火旁的箱子里","拿给我","给我"),0,1);
+        if(!foodOnly)instructions.Add(order);
+        var dishes=new GrammarBuilder {Culture=installed.Culture};
+        dishes.Append(new Choices("小满","林野"));
+        dishes.Append(new Choices("帮我做","帮我煮","做","煮","去做","去煮","拿","给我","帮我拿","去弄","帮我弄"));
+        dishes.Append(new Choices("一","两","二","三","四","五","六","七","八","九","十","十一","十二","十五","二十","三十","四十"));
+        dishes.Append(new Choices("碗","份","个"),0,1);
+        dishes.Append(new Choices("肉汤","肉丸","饺子","兔肉炖菜","什锦干果"));
+        dishes.Append(new Choices("送给我","拿给我","拿回来","放进箱子里","放到箱子里","放到篝火旁的箱子里"),0,1);
+        if(foodOnly)grammar.Append(dishes);
+        else{instructions.Add(dishes);grammar.Append(instructions);}
+#else
         grammar.Append(new Choices(Commands));
+#endif
         var commands = new Grammar(grammar) { Name = "队伍指令", Weight = 1.0f };
         engine.LoadGrammar(commands);
         if (!commandsOnly)

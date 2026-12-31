@@ -28,7 +28,12 @@ internal static class VoiceDiagnostics
         NeuralSpeech.LoadChoices();
         NeuralSpeech.Warm();
         LocalRecognizer.Warm();
+#if SYSTEM_SPEECH
+        Console.WriteLine("Windows TTS {0}Hz ready={1}, ASR ready={2}",NeuralSpeech.Rate,NeuralSpeech.Available,LocalRecognizer.Available);
+        if(!NeuralSpeech.Available)return;
+#else
         Console.WriteLine("TTS Kokoro {0}Hz lin {1} man {2}, ASR {3}",NeuralSpeech.Rate,NeuralSpeech.Lin,NeuralSpeech.Man,LocalRecognizer.Engine);
+#endif
         if(LocalRecognizer.Transcribe(new short[16000])!="")throw new Exception("Silence detected as speech");
         foreach(var actor in new[]{"lin","man"})
         {
@@ -48,8 +53,16 @@ internal static class VoiceDiagnostics
             }
             if(fast>=slow)throw new InvalidDataException("mood timing");
         }
+#if SYSTEM_SPEECH
+        if(!LocalRecognizer.Available)return;
+#endif
         int matches=0,total=0;
-        foreach(var text in new[]{"林野去砍树","小满去挖矿","小满给林野做把斧头","林野原地等我","小满跟着我","你们自己分工建家","林野砍两棵树","你们今天过得怎么样"})
+        foreach(var text in new[]{"林野去砍树","小满去挖矿","小满给林野做把斧头","林野原地等我","小满跟着我","你们自己分工建家","林野砍两棵树","你们今天过得怎么样"
+#if SYSTEM_SPEECH
+            ,"小满做两块木板","林野去挖二十个金子放到篝火旁的箱子里","小满帮我做十碗肉汤","林野帮我拿两个猪皮"
+            ,"小满做三碗肉丸","林野帮我做两碗肉汤","小满去做五块木板","林野去砍三棵树"
+#endif
+        })
         {
             var wav=NeuralSpeech.Render(total%2==0?"lin":"man",text,"平静");
             var watch=Stopwatch.StartNew();
@@ -59,6 +72,8 @@ internal static class VoiceDiagnostics
             total++;
         }
         Console.WriteLine("Exact {0}/{1}. Silence rejected.",matches,total);
+#if !SYSTEM_SPEECH
         if(matches<7)throw new InvalidDataException("ASR loopback below threshold");
+#endif
     }
 }

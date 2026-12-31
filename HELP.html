@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; style-src 'unsafe-inline'">
+<title>篝火计划 · 第一次开局</title>
+<style>
+:root{--ink:#203633;--green:#1e6352;--paper:#f7f4e9;--gold:#ffc776;--soft:#e2eee5;--quiet:#496560;--red:#9a4529}
+*{box-sizing:border-box} body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.76 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+main,header>div,nav>div,footer{max-width:1050px;margin:auto;padding:0 28px}
+header{background:var(--ink);color:#fffbef}header>div{padding-top:42px;padding-bottom:36px;display:flex;align-items:center;justify-content:space-between;gap:22px}
+.small{font-size:13px;letter-spacing:.22em;font-weight:bold;color:var(--gold)}h1{font-size:clamp(29px,4vw,46px);line-height:1.32;margin:12px 0 8px;font-weight:800;letter-spacing:.015em}
+header p{color:#d4e5dc;margin:0;max-width:600px}header img{width:115px;max-width:13vw;height:auto;vertical-align:middle}.faces{display:flex;gap:8px}
+nav{background:#fdfbf4;border-bottom:1px solid #dadfd2}nav>div{display:flex;gap:10px 25px;flex-wrap:wrap;padding-block:14px}a{color:var(--green);text-underline-offset:4px}
+nav a{font-weight:650;text-decoration:none;font-size:15px}a:hover{text-decoration:underline}a:focus-visible,summary:focus-visible{outline:3px solid #bc692f;outline-offset:4px}
+section{margin:34px 0 45px;scroll-margin:18px}h2{font-size:25px;margin-bottom:14px;line-height:1.4}h3{font-size:19px;margin:0 0 7px}p{margin:8px 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.card{background:#fffdf7;border:1px solid #dde2d7;border-radius:12px;padding:20px}.card p{margin:4px 0 12px}.primary{background:var(--soft);border-color:#c4d9ca}
+.step{font-weight:bold;color:var(--green);font-size:14px;letter-spacing:.1em;margin-bottom:6px}.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+figure{margin:18px 0 0}figure img{max-width:100%;width:auto;display:block;margin:auto;border-radius:6px;border:1px solid #d6dbcf}
+figcaption{text-align:center;font-size:14px;color:var(--quiet);margin-top:9px}ol,ul{padding-left:1.45em}li{margin:.55em 0}
+code,kbd{font: .94em/1.65 Consolas,"Microsoft YaHei UI",monospace;background:#e6e8db;border-radius:4px;padding:2px 6px;overflow-wrap:anywhere}kbd{border:1px solid #ccd1c5;box-shadow:0 1px #adb9b5}
+.note{margin-top:18px;background:#fff3dc;border-left:4px solid #d5913d;padding:12px 17px;color:#643d23}
+details{background:#fffdf7;border-bottom:1px solid #d9dfd4;padding:13px 18px}summary{cursor:pointer;color:var(--green);font-weight:700}details p{margin:10px 0 4px}
+strong{color:var(--green)}footer{padding-block:22px 44px;color:var(--quiet);border-top:1px solid #cbd8cc;font-size:14px}
+@media(max-width:720px){.pair{grid-template-columns:1fr}header>div{padding-top:24px;align-items:flex-start}.faces{display:none}main,header>div,nav>div,footer{padding-inline:17px}nav>div{gap:5px 16px}section{margin:28px 0}h2{font-size:22px}}
+@media print{nav,footer{display:none}.pair,.grid{display:block}img{max-height:44vh}details,figure,.card{break-inside:avoid}}
+</style></head>
+<body><header><div><div><div class="small">CAMPFIRE　/　1.4.0　·　WINDOWS</div>
+<h1>第一晚，和谁一起守火？</h1>
+<p>第一次玩，先让小满做两块木板，或让林野去收树枝。确认队友能进世界、执行任务后，再接入你喜欢的模型。</p>
+</div><div class="faces"><img src="art/lin.png" alt="林野"><img src="art/man.png" alt="小满"></div></div></header>
+<nav aria-label="帮助目录"><div><a href="#start">开局步骤</a><a href="#models">连接模型</a><a href="#orders">组队与说话</a><a href="#questions">常见问题</a><a href="#exit">保存与升级</a></div></nav>
+<main>
+<section id="start"><h2>先选你这次要做的事</h2>
+<p>需要自行安装 Steam 版《饥荒联机版》。先正常保存并退出游戏，完整解压 Windows 压缩包到可写的文件夹，双击最外层的 <code>Campfire.exe</code>。旁边的 <code>Campfire</code> 文件夹也要保留。</p>
+<div class="grid">
+<div class="card"><div class="step">先试一局</div><h3>我还没有模型</h3><p>点 <strong>安装并试玩</strong>。无需账号密钥，可接基础任务、自主采集和建家。由本机规则选择动作，只能做有限的固定回应。</p></div>
+<div class="card primary"><div class="step">房主</div><h3>我想和 AI 聊天</h3><p>点 <strong>启动 AI 陪玩</strong>。首次选择本机服务或云端 API，按下面的说明测试、保存。以后可以直接复用配置。</p></div>
+<div class="card"><div class="step">好友</div><h3>我只加入朋友的世界</h3><p>点 <strong>仅安装模组</strong>，然后打开游戏加入房间。不需要模型、密钥或本机服务。也可以单独下载小模组包手动安装。</p></div>
+</div>
+<div class="pair"><div><h2>进入你的第一个世界</h2>
+<ol><li>启动器自动找 Steam 库。若未找到，点 <strong>选择目录</strong>。在 Steam 库中右键游戏，选择「管理 → 浏览本地文件」，选择打开的 <code>Don't Starve Together</code> 文件夹。</li>
+<li>选上面的启动方式。房主等到提示「可以进入游戏了」后点击 <strong>打开游戏</strong>。游戏会通过 Steam 启动，保留启动器在后台运行。</li>
+<li>新建私人测试世界。在<strong>服务器模组</strong>中勾选「篝火计划 | Campfire」。初次建议先不用其他模组。点创建世界，选完原生角色，等到能在地图上走动。</li>
+<li>房主在小队面板点 <strong>两人一起</strong>，或在游戏按 <kbd>Y</kbd> 输入 <code>/cf both</code>。看到小满和林野的状态条就说明组队成功。</li></ol>
+</div><figure><img src="art/launcher.png" alt="篝火启动器，左边是免密钥试玩，右边是 AI 陪玩"><figcaption>游戏路径是示例，每个人的 Steam 库位置都可能不同。</figcaption></figure></div>
+</section>
+<section id="models"><h2>接入你自己的模型</h2>
+<p>模型需要支持中文、Chat Completions 接口和结构化 JSON 输出。没有模型也可以先试玩。切换模式时先点「停止服务」，随后点要使用的启动方式。</p>
+<div class="pair">
+<div class="card"><h3>已有本地服务</h3><ol>
+<li>在 Ollama、LM Studio 或同类软件里加载模型，并启动本地 API 服务。</li>
+<li>选「已有本地服务」，选与你的软件对应的预设。核对地址和端口。</li>
+<li>点「读取列表」，选择已加载的模型 ID。若接口不提供列表，可手动填写。</li>
+<li>点「测试连接」，确认闲聊和决策均通过。再点「保存并启动」。</li></ol>
+<figure><img src="art/model-settings.png" alt="已有本地服务设置窗口"><figcaption>本机转发云端的代理请选择对应的转发选项。</figcaption></figure></div>
+<div class="card"><h3>云端 API</h3><ol>
+<li>到你使用的模型服务商处准备 API 密钥、模型 ID 和 API 根地址。</li>
+<li>选「云端 API」，选择对应服务或「其他兼容 API」。按服务商说明填写实际模型 ID，密钥填入专门的密钥框。</li>
+<li>核对每日上限、发送范围、地址和队友意愿。建议先保留默认的历史与同伴发言选项。</li>
+<li>确认后再点「测试连接」。服务可能收费。两项通过后保存。</li></ol>
+<figure><img src="art/cloud-settings.png" alt="云端设置窗口，地址和模型均为虚构示例"><figcaption>图中使用虚构配置，不能照抄地址或模型名。</figcaption></figure></div>
+</div>
+<p class="note">远程连接会把指令文字、语音转写和必要的游戏状态发给所选服务商。语音识别和朗读在本机处理。默认每日远程上限为两人合计 150 次，按请求次数计算，费用取决于服务商。测试通常需要 2 次生成，最多 3 次。密钥不要写入网址或公开截图。</p>
+</section>
+<section id="orders"><h2>发出第一个委托</h2><div class="pair">
+<div><p>在小队面板直接输入中文。游戏聊天框中要带 <code>/cf </code> 前缀，普通聊天不会自动传给模型。</p>
+<ul><li>只邀小满用 <code>/cf man</code>，只邀林野用 <code>/cf lin</code>。</li>
+<li><code>/cf 小满，帮我做两块木板，拿回来给我</code></li>
+<li><code>/cf 林野，去挖三个金子，放到营地箱子里</code></li>
+<li><code>/cf 小满，你做了几块了</code></li>
+<li>在营地输入 <code>/cf here</code>，想查看全队物品时输入 <code>/cf bag</code>。</li>
+<li>点游戏顶部头像打开背包，再点一次或按 <kbd>Esc</kbd> 关闭。聊天框正在输入时，Esc 先关聊天框。</li>
+<li>切到游戏前台，按住 <kbd>V</kbd> 说话，松开发送。面板支持试听、切换语速风格和「打断语音」。</li>
+<li><code>/cf stop</code> 取消当前工作并暂停。<code>/cf resume</code> 恢复自主活动，取消的任务需要重说。</li></ul>
+<p>同伴会实际消耗物资，缺材料会延迟。有时需要玩家帮忙、带路或补给。请在背包、地面和箱子里核对交付。</p></div>
+<figure><img src="art/panel.png" alt="小队面板，包含组队、背包、聊天和按住说话"><figcaption>游戏在运行且未暂停时，面板会显示队伍状态。</figcaption></figure></div></section>
+<section id="questions"><h2>遇到问题，点开对应的一项</h2>
+<details><summary>压缩包里没有 Campfire.exe</summary><p>可能下载了 Source code 或 DST。请从仓库的 Releases 下载文件名以 Windows-x64.zip 结尾的房主包。完整解压，保持启动程序和同名文件夹并列。</p></details>
+<details><summary>系统提示发行者未知，或程序无法打开</summary><p>项目自己的程序未做商业代码签名。不要关闭系统防护。核对是否来自项目的 GitHub Release，以及压缩包 SHA-256 是否一致。有疑虑时先停止运行，也可以查看源码自行构建。</p></details>
+<details><summary>已有同名文件夹，或在游戏里看不到模组</summary><p>先关闭游戏。手动安装的旧目录不会自动覆盖，请备份并移出游戏的 mods 文件夹，再点安装。手动解压 DST 包后，应直接存在 <code>mods/campfire_local/modinfo.lua</code>。请找服务器模组一栏，确认房主和好友使用同一版本。</p></details>
+<details><summary>小队一直显示等待世界，输入指令没反应</summary><p>确认由开世界的房主启动服务。进入地图后取消暂停，检查模组是否启用，按 Y 输入 <code>/cf both</code>。只关掉了面板时，点启动器「打开小队」。不要同时启动两个版本。此便携版按同一台电脑开房设计。</p></details>
+<details><summary>连接测试未通过、模型回答被截断或额度用完</summary><p>检查根地址、模型 ID 和密钥对应的区域。服务必须提供 Chat Completions。确认模型支持 JSON Schema 或 JSON 对象。若输出截断，可以适当提高输出上限。每日次数用完后可等到次日或按预算调整上限。请求失败也可能计费。改为试玩请先停止服务。</p></details>
+<details><summary>V 没反应、没声音，或者小满和林野听起来相似</summary><p>确认游戏在前台，聊天框、菜单和控制台已关闭。确认小队已入队，面板勾选了游戏内 V，且未静音。便携版使用 Windows 桌面简体中文识别与中文朗读组件。缺少相关组件时可以打字。只安装一条中文音色时，两人会共享音色，语速和情绪节奏不同。复杂数量或地名建议打字。</p></details>
+<details><summary>“一键离线”提示缺文件</summary><p>这个选项供另备完整推理引擎和大模型的玩家使用。便携包没有附送大模型。想免费直接进游戏可选「安装并试玩」，已有模型软件则选「已有本地服务」。</p></details>
+</section>
+<section id="exit"><h2>保存、更新与卸载</h2><p>正常保存退出世界，点「停止服务」再关启动器。想保留队员和物品时不用解散队伍。更新前备份整个旧文件夹和游戏存档。完整解压新版本，程序停机后可将旧 <code>Campfire/runtime</code> 内的 <code>campfire.sqlite</code>、<code>model-config.json</code> 和 <code>model-usage.sqlite</code> 复制到新版本的同一位置。受保护的密钥仅原 Windows 用户和原服务地址可用。</p>
+<p>准备卸载时，先妥善收回同伴物品并离队，保存后再停用模组。不要向他人转发使用过的 runtime 文件夹。</p></section>
+</main><footer>篝火计划 · 爱好者独立开发，免费分享。游戏由 Klei Entertainment 提供。<br><a href="https://github.com/jiuyi666/Campfire-DST/releases">下载版本</a>　<a href="https://github.com/jiuyi666/Campfire-DST/issues">提交脱敏反馈</a>　<a href="#start">回到开局步骤</a></footer>
+</body></html>

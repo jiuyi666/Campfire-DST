@@ -1,4 +1,4 @@
-param([ValidateSet('Source','Lite','Text','TextNodeRequired','Offline')][string]$Edition='Lite')
+param([ValidateSet('Source','Portable','Lite','Text','TextNodeRequired','Offline')][string]$Edition='Source')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -7,7 +7,7 @@ $release=Join-Path $source 'release'
 New-Item -ItemType Directory -Force -Path $release | Out-Null
 $version=(Select-String -LiteralPath "$source\mod\modinfo.lua" -Pattern '^version = "([0-9.]+)"').Matches.Groups[1].Value
 if(-not $version -or (Get-Content -LiteralPath "$source\package.json" -Raw -Encoding UTF8|ConvertFrom-Json).version -ne $version){throw 'Invalid or inconsistent version'}
-$suffix=@{Source='Source';Text='Text-Windows-x64';TextNodeRequired='Text-NodeRequired-Windows-x64';Lite='Lite-Windows-x64';Offline='Host-Windows-x64'}[$Edition]
+$suffix=@{Source='Source';Portable='Windows-x64';Text='Text-Windows-x64';TextNodeRequired='Text-NodeRequired-Windows-x64';Lite='Lite-Windows-x64';Offline='Host-Windows-x64'}[$Edition]
 $archive=Join-Path $release "Campfire-$version-$suffix.zip"
 $temporary="$archive.pack"
 $spec=Get-Content -LiteralPath "$source\release-files.json" -Encoding UTF8 -Raw | ConvertFrom-Json
@@ -15,7 +15,8 @@ $groups=@('app','mod')
 if($Edition -eq 'Source'){$groups+='development'}
 else{
     $groups+='runtime'
-    if($Edition -notin @('Text','TextNodeRequired')){$groups+='voiceRuntime'}
+    if($Edition -eq 'Portable'){$groups+='portable'}
+    if($Edition -notin @('Text','TextNodeRequired','Portable')){$groups+='voiceRuntime'}
     if($Edition -eq 'Offline'){$groups+='llamaRuntime';$groups+='weights'}
 }
 $expected=@{
@@ -28,14 +29,15 @@ $bytes=[long]0
 foreach($group in $groups){
     if(-not $spec.$group){throw "Empty group $group"}
     foreach($name in $spec.$group){
-        if ($Edition -eq 'TextNodeRequired' -and $group -eq 'runtime' -and $name -eq 'runtime/node.exe') { continue }
+        if ($Edition -eq 'TextNodeRequired' -and $group -eq 'runtime' -and $name -in @('runtime/node.exe','runtime/NODE-LICENSE.txt')) { continue }
         if ($Edition -eq 'TextNodeRequired' -and $name -like 'runtime/*' -and $name -ne 'runtime/CampfireModels.exe') { throw "Unexpected external component: $name" }
         if($name -notmatch '^[^/\\:]' -or $name -match '(?:^|/)\.\.?(?:/|$)|[\\:]|(?:^|/)(?:\.codex|worlds|sessions|campaigns|dst-lab|backups|private|secrets)(?:/|$)|(?:^|/)(?:cluster_token\.txt|model-config\.json|credentials\..+|\.env.*)$|\.(?:sqlite.*|env|log|jsonl|db|key|pem|pfx|wav|mp3|mp4|ogg|flac|part)$'){
             throw "Private or invalid path rejected: $name"
         }
         if($Edition -eq 'Source' -and ($name -like 'runtime/*' -or $name -match '\.(?:exe|dll|gguf|onnx|bin)$')){throw "Runtime file in source package: $name"}
         if($group -in @('app','mod','development') -and $name -like 'runtime/*'){throw "Unexpected runtime file $name"}
-        if($name -like 'runtime/*' -and $name -notmatch '^runtime/(?:node\.exe|Campfire(?:Models|Voice)\.exe|sherpa-onnx(?:-c-api)?\.dll|onnxruntime\.dll|kokoro/|sensevoice/|llama/|models/)'){throw "Unexpected runtime path $name"}
+        if($name -like 'runtime/*' -and $name -notmatch '^runtime/(?:(?:node\.exe|NODE-LICENSE\.txt|Campfire(?:Models|Voice(?:Windows)?)?\.exe|sherpa-onnx(?:-c-api)?\.dll|onnxruntime\.dll)$|kokoro/|sensevoice/|llama/|models/)'){throw "Unexpected runtime path $name"}
+        if($Edition -eq 'Portable' -and $name -like 'runtime/*' -and $name -notin @('runtime/CampfireModels.exe','runtime/CampfireVoiceWindows.exe','runtime/Campfire.exe','runtime/node.exe','runtime/NODE-LICENSE.txt')){throw "Unexpected component in portable package: $name"}
         if($files.ContainsKey($name)){throw "Duplicate release entry $name"}
         $item=Get-Item -LiteralPath (Join-Path $source $name) -Force
         if($item.PSIsContainer -or -not $item.FullName.StartsWith(($source+'\'),[StringComparison]::OrdinalIgnoreCase)){throw "Unexpected path $name"}
@@ -52,6 +54,13 @@ foreach($group in $groups){
     }
 }
 if ($Edition -eq 'TextNodeRequired' -and -not $files.ContainsKey('runtime/CampfireModels.exe')){throw 'Missing settings program'}
+if ($Edition -eq 'Portable'){
+    foreach($name in 'runtime/CampfireModels.exe','runtime/CampfireVoiceWindows.exe','runtime/Campfire.exe','runtime/node.exe','runtime/NODE-LICENSE.txt','HELP.html','practice.mjs'){
+        if(-not $files.ContainsKey($name)){throw "Missing portable file: $name"}
+    }
+    if((Get-FileHash -LiteralPath $files['runtime/node.exe'].FullName).Hash -ne '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'){throw 'Expected official Node.js v24.24.0 Windows x64 executable.'}
+    if((Get-FileHash -LiteralPath $files['runtime/NODE-LICENSE.txt'].FullName).Hash -ne '64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6'){throw 'Expected unmodified Node.js license from Windows zip.'}
+}
 foreach ($notice in @('LICENSE','THIRD_PARTY.md')) {
     if (-not $files.ContainsKey($notice)) { throw "Missing license notice: $notice" }
 }
@@ -62,6 +71,7 @@ try {
     foreach($name in ($files.Keys|Sort-Object)){
         $file=$files[$name]
         $entry="Campfire/$name"
+        if ($Edition -eq 'Portable' -and $name -eq 'runtime/Campfire.exe'){$entry='Campfire.exe'}
         $level=[IO.Compression.CompressionLevel]::Optimal
         if ($file.Extension -eq '.gguf') {
             if (-not $expected.ContainsKey($file.Name)){throw "Unexpected model file $name"}

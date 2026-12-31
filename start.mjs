@@ -1,5 +1,5 @@
 import {spawn,execFile} from 'node:child_process'
-import {existsSync,openSync,statSync,closeSync} from 'node:fs'
+import {existsSync,openSync,statSync,closeSync,mkdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {resolve,join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -9,11 +9,14 @@ import {offline,readProfiles,resolveKey,bundledModel as model,bundledServer as b
   configFile,childEnvironment,runtime} from './model-config.mjs'
 import {openSettings} from './model-settings.mjs'
 import {LocalVoice} from './voice-link.mjs'
+import {makePracticeClient} from './practice.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const flags=process.argv.slice(2)
 const endpoint='http://127.0.0.1:'+bridgePort
 const noPanel=flags.includes('--no-panel')
+const practice=flags.includes('--practice')
+const supervised=flags.includes('--launcher')
 let child,bridge,client,settings
 const voice=new LocalVoice()
 const lifetime=new AbortController()
@@ -22,6 +25,7 @@ let stopping=false
 function stop(code) {
   if (stopping) return
   stopping=true
+  if(supervised)process.stdin.pause()
   lifetime.abort()
   if(bridge){
     bridge.close(()=>client?.close())
@@ -39,10 +43,11 @@ async function existing(){
   try{
     const response=await fetch(endpoint+'/health',{signal:AbortSignal.timeout(2800),redirect:'error'})
     const status=await response.json()
-    if(status.service==='campfire'||typeof status.online==='boolean')return status
+    if(status.service==='campfire')return status
   }catch{}
 }
 function summary(stats) {
+  if(stats?.mode==='practice')return '规则试玩 · 不使用大模型，不发送远程请求。'
   if(!stats?.mode)return '服务已在运行。'
   const mode={cloud:'云端 API',local:stats.pool==='remote'?'远程转发':'已有服务',offline:'一键离线'}[stats.mode]||'未知'
   const limit=stats.cap?' / '+stats.cap:''
@@ -127,7 +132,23 @@ function configuration() {
 }
 
 async function start() {
+  if(supervised){
+    // Listen while the first-run picker is still open. If the launcher exits,
+    // its pipe closes and the bridge also shuts down.
+    process.stdin.setEncoding('utf8')
+    let pending=''
+    process.stdin.on('data',chunk=>{
+      pending+=chunk
+      const lines=pending.split(/\r?\n/)
+      pending=lines.pop()
+      for(const line of lines)command(line.trim())
+    })
+    process.stdin.once('end',()=>stop(0))
+    process.stdin.resume()
+    process.stdin.unref?.()
+  }
   const active=await existing()
+  if(stopping)return
   if(flags.includes('--status')){
     console.log(active?summary(active):'篝火服务未运行。')
     return
@@ -139,17 +160,26 @@ async function start() {
     return
   }
   if(active&&!flags.includes('--probe')){
+    if((active.mode==='practice')!==practice){
+      throw Error('另一种模式的篝火服务已在运行。请先停止原服务再切换，避免使用错误的模型或额度。')
+    }
+    if(supervised)throw Error('篝火服务已在运行，请先停止原来的服务。')
     console.log('篝火服务已在运行，可以进入游戏。',summary(active))
     return
   }
   let cfg
-  if(!testing&&!existsSync(configFile)&&!bundledReady()&&!noPanel&&!flags.includes('--probe')){
+  if(practice){
+    if(flags.includes('--probe'))throw Error('规则试玩无需探测模型。')
+    mkdirSync(runtime,{recursive:true})
+    client=makePracticeClient()
+    cfg=client.cfg
+  }else if(!testing&&!existsSync(configFile)&&!bundledReady()&&!noPanel&&!flags.includes('--probe')){
     console.log('首次使用，请在模型设置里选择接入方式。')
     cfg=await picker({initial:true})
     if(!cfg){console.log('已取消，未连接任何模型。');return}
   }else cfg=configuration()
   if(stopping)return
-  const key=resolveKey(cfg)
+  const key=practice?'':resolveKey(cfg)
   if(flags.includes('--probe')){
     if(cfg.mode==='offline')throw Error('离线模型会在启动篝火时检查，无需另行探测。')
     const result=await probeModel(cfg,{key,allowDowngrade:false})
@@ -157,8 +187,9 @@ async function start() {
     if(!result.ok)process.exitCode=1
     return
   }
-  client=makeClient(cfg,{key})
+  if(!practice)client=makeClient(cfg,{key})
   if(cfg.mode==='offline')await bootOffline()
+  else if(practice)console.log(summary(client.stats()))
   else{
     console.log('使用'+(cfg.mode==='cloud'?'云端 API':'已有模型服务')+'。不会自动发送测试请求或启动本地模型。')
     console.log(summary(client.stats()))
@@ -170,20 +201,23 @@ async function start() {
   bridge=startBridge(voice,client)
   bridge.on('error',error=>{console.error(error.message);stop(1)})
   bridge.on('listening',()=>{
-    const panel=!testing&&!noPanel&&existsSync(join(runtime,'CampfireVoice.exe'))
+    const panel=!testing&&!noPanel&&voice.available()
     if(panel)voice.launch()
     console.log(testing?'隔离测试服务就绪。':panel?'篝火已就绪。进入游戏启用模组，在面板选林野、小满或两人。按住 V 说话，松开发送。':'篝火文字服务已就绪。在游戏里使用 /cf lin、/cf man 或 /cf both 邀请同伴。')
     console.log('输入 status 查看用量，model 打开设置，quit 或 Ctrl+C 退出。')
-    process.stdin.resume()
-    process.stdin.on('data',data=>{
-      const line=data.toString().trim()
-      if (line==='quit')stop(0)
-      if (line==='panel'&&panel)voice.launch()
-      if (line==='status')console.log(summary(client.stats()))
-      if (line==='model')showSettings()
-    })
-    process.stdin.unref?.()
+    if(!supervised){
+      process.stdin.resume()
+      process.stdin.on('data',data=>command(data.toString().trim()))
+      process.stdin.unref?.()
+    }
   })
+}
+function command(line){
+  if(line==='quit'){stop(0);return}
+  if(stopping||!bridge?.listening)return
+  if(line==='panel'&&!testing&&!noPanel&&voice.available())voice.launch()
+  if(line==='status')console.log(summary(client.stats()))
+  if(line==='model')showSettings()
 }
 process.on('SIGINT',()=>stop(0))
 process.on('SIGTERM',()=>stop(0))

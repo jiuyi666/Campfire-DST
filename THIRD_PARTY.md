@@ -20,14 +20,16 @@ Copyright (c) 2026 Campfire
 
 ## 运行及构建依赖
 
-本次 GitHub 首发的源码、Text-NodeRequired 和 DST 包均不随附下表中的第三方程序、库或模型。文字包中的 `CampfireModels.exe` 由仓库的 `settings/` 源码在 Windows 上构建。自行构建其他版本并再次分发前，请针对实际版本逐一核对授权、声明文件、源码提供义务和下载来源。
+GitHub 的 Windows x64 便携包附带官方 Node.js 可执行文件和完整上游许可。其余三个程序分别从本仓库的 `launcher/`、`settings/` 和 `voice/` 构建。源码与 DST 模组包不含 Node.js 或其他第三方可执行程序。以下清单区分了实际附带的组件和仅供另行构建的依赖。
+
+**Node.js v24.24.0**　Copyright Node.js contributors. All rights reserved. 便携包原样保留 [Windows x64 发行包](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip)的 `node.exe` 与完整 LICENSE。许可和内置组件声明位于 `Campfire/runtime/NODE-LICENSE.txt`，再次分发须一并保留。可核对[上游校验清单](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)、[对应源码及许可](https://github.com/nodejs/node/tree/v24.24.0)。本项目的 MIT 授权不替代任何上游许可。
 
 | 类别 | 项目及用途 |
 |---|---|
-| 文字桥接 | Node.js 24，系统侧安装。Node.js 与内置组件各自保留上游许可。 |
-| 设置界面和本机保护 | Windows .NET Framework、Windows 系统数据保护。使用操作系统提供的组件。 |
+| 房主桥接 | Windows 便携包使用随附的 Node.js 24.24.0。自行开发可使用系统安装的 Node.js 24。 |
+| 界面、本机保护及便携版语音 | 系统侧 .NET Framework、Windows 数据保护和 System.Speech。中文识别和朗读使用玩家系统已安装的组件，未分发微软音色数据。 |
 | 可选美术构建 | sharp、Python、Pillow。已有编译后美术时无需安装。 |
-| 可选语音 | sherpa-onnx、ONNX Runtime、SenseVoice、Kokoro、声线、词典和 eSpeak NG 数据。不同文件可能适用不同许可。 |
+| 可选神经语音构建 | sherpa-onnx、ONNX Runtime、SenseVoice、Kokoro、声线、词典和 eSpeak NG 数据。GitHub 便携包未包含这些文件，不同文件可能适用不同许可。 |
 | 可选离线推理 | llama.cpp 及 CUDA 相关依赖、Qwen4-35B-A3B 的 UD-IQ4_XS GGUF 两分片。仓库中的下载脚本只提供下载方式与校验值。 |
 | 外部服务 | 由房主选择和配置，数据政策、使用条款和收费由相应服务商决定。没有附赠密钥或额度。 |
 

@@ -8,7 +8,8 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 const root=fileURLToPath(new URL('../',import.meta.url))
-const panel=spawn(root+'runtime/CampfireVoice.exe',['--check-panel'],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']})
+const exe=process.argv.includes('--windows-voice')?'CampfireVoiceWindows.exe':'CampfireVoice.exe'
+const panel=spawn(root+'runtime/'+exe,['--check-panel'],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']})
 const closed=once(panel,'close')
 const rows=[],errors=[]
 createInterface({input:panel.stdout}).on('line',l=>{try{rows.push(JSON.parse(l))}catch{errors.push(l)}})

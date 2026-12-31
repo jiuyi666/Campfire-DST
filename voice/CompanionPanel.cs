@@ -168,9 +168,22 @@ internal sealed class CompanionPanel : Form
                 return;
             }
             NeuralSpeech.LoadChoices();
+#if SYSTEM_SPEECH
+            if(!LocalRecognizer.Available){
+                listen.Text="缺中文识别，可打字";
+                listen.Enabled=false;
+                hotkey.Checked=false;
+                hotkey.Enabled=false;
+            }
+            if(!NeuralSpeech.Available) {
+                volume.Value=0;
+                volume.Enabled=false;
+                Status("无系统中文朗读语音，保留文字对话");
+            }
+#endif
             Task.Run((Action)LocalRecognizer.Warm);
             Task.Run((Action)NeuralSpeech.Warm).ContinueWith(task=>{
-                if(task.IsFaulted && !closing && IsHandleCreated) BeginInvoke(new Action(()=>Status("神经语音模型加载失败")));
+                if(task.IsFaulted && !closing && IsHandleCreated) BeginInvoke(new Action(()=>Status("语音引擎加载失败，可继续打字")));
             });
             heartbeat.Start();
             Shown+=delegate{ReadFrames();};
@@ -181,6 +194,9 @@ internal sealed class CompanionPanel : Form
     {
         base.OnMouseUp(args);
         if (args.Y<93 || args.Y>257 || args.X<22 || args.X>470) return;
+#if SYSTEM_SPEECH
+        if(!NeuralSpeech.Available) { Status("缺少 Windows 中文朗读语音，请使用文字"); return; }
+#endif
         bool male=args.X<246;
         var menu=new ContextMenuStrip();
         var styles=male?NeuralSpeech.MaleStyles:NeuralSpeech.FemaleStyles;
@@ -235,6 +251,9 @@ internal sealed class CompanionPanel : Form
     }
     private void Sample(string role)
     {
+#if SYSTEM_SPEECH
+        if(!NeuralSpeech.Available) { Status("缺少 Windows 中文朗读语音，请使用文字"); return; }
+#endif
         radio.Interrupt();
         if (microphone!=null) return;
         radio.Push(role,role=="lin"?"林野在，今晚轮到我守夜。":"嘿，我是小满，待会儿一起去探险吧！","开心",volume.Value/100.0,0);
@@ -246,6 +265,9 @@ internal sealed class CompanionPanel : Form
     }
     private void StartListen(bool keyboard)
     {
+#if SYSTEM_SPEECH
+        if(!LocalRecognizer.Available) { Status("缺少 Windows 简体中文识别组件，请使用文字"); return; }
+#endif
         if (preview || closing || microphone!=null)return;
         if (String.IsNullOrEmpty(channel) || world.actors.Count==0) {Status("邀请同伴后才能开麦");return;}
         activity++;
@@ -293,7 +315,8 @@ internal sealed class CompanionPanel : Form
         var engine = microphone;
         microphone=null;
         if(engine!=null)engine.Dispose();
-        listen.Text="按住说话，松开发送";listen.BackColor=Green;
+        if(listen.Enabled)listen.Text="按住说话，松开发送";
+        listen.BackColor=Green;
     }
     private void ShowInventory(string role)
     {
@@ -353,6 +376,13 @@ internal sealed class CompanionPanel : Form
     internal void UpdateFrame(Snapshot next)
     {
         if (next==null || next.kind=="exit") {Close();return;}
+        if (next.kind=="show"){
+            if(!testingPanel&&!preview){
+                if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+                Show();BringToFront();Activate();
+            }
+            return;
+        }
         if(next.kind=="press"||next.kind=="release")
         {
             if(channel!=next.session||!hotkey.Checked)return;
@@ -389,7 +419,11 @@ internal sealed class CompanionPanel : Form
         }
         mode.Text=world.mode=="mute"?"已静音":world.mode=="spatial"?"距离":"开黑";
         lastFrame=DateTime.UtcNow;
+#if SYSTEM_SPEECH
+        if(changed)Status((LocalRecognizer.Available?"按住 V 说话":"无中文识别，请打字")+(NeuralSpeech.Available?" · 点头像换系统声线":" · 无中文朗读，文字可用"));
+#else
         if (changed) Status(preview?"按住 V 说话 · 点头像换声线":"按住 V 说话 · 点头像换声线 · 识别用 "+LocalRecognizer.Engine);
+#endif
         foreach (var phrase in next.lines??new VoiceLine[0])
         {
             bool spatial=next.mode=="spatial";
@@ -479,7 +513,7 @@ internal sealed class CompanionPanel : Form
         if(lines.Count==0)
         {
             bool empty=world==null||world.actors.Count==0;
-            Print(graph,empty?"进入世界后点击上方按钮，选择你的队友":"按住 V 说话，松开发送。也可以直接打字。",26,353,440,30,15,Muted);
+            Print(graph,empty?"进入世界后点击上方按钮，选择你的队友":listen.Enabled?"按住 V 说话，松开发送。也可以直接打字。":"在下面的输入框打字，按回车发送。",26,353,440,30,15,Muted);
             Print(graph,empty?"一个人，或两人一起":"今晚在哪儿扎营？",26,387,430,39,22,Green,true);
             Print(graph,empty?"游戏内也可用 /cf lin、/cf man、/cf both":"你随时可以开口，打断上一句。",26,432,440,34,14,Muted);
         }

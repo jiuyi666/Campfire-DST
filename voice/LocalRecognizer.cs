@@ -3,11 +3,26 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Speech.Recognition;
 using System.Speech.AudioFormat;
+#if !SYSTEM_SPEECH
 using SherpaOnnx;
+#endif
 
 internal static class LocalRecognizer
 {
     private static readonly object Gate=new object();
+#if SYSTEM_SPEECH
+    internal static readonly bool Available=HasChinese();
+    internal static string Engine {get {return Available?"Windows 中文":"无中文识别，可打字";}}
+    private static bool HasChinese()
+    {
+        try {
+            foreach(var recognizer in SpeechRecognitionEngine.InstalledRecognizers())
+                if(recognizer.Culture.Name=="zh-CN")return true;
+        }catch(Exception) { }
+        return false;
+    }
+    internal static void Warm() { }
+#else
     private static OfflineRecognizer model;
     private static bool fallback;
     internal static string Engine {get {return model!=null?"SenseVoice":"Windows 中文";}}
@@ -39,6 +54,7 @@ internal static class LocalRecognizer
         }
     }
 
+#endif
     internal static string Normalize(string text)
     {
         string line=Regex.Replace(text??"", @"<\|[^>]*?\|>","").Trim();
@@ -65,6 +81,7 @@ internal static class LocalRecognizer
         Warm();
         lock(Gate)
         {
+#if !SYSTEM_SPEECH
             if(model!=null)
             {
                 var data=new float[recorded.Length+4000];
@@ -76,6 +93,7 @@ internal static class LocalRecognizer
                     return Normalize(stream.Result.Text);
                 }
             }
+#endif
             byte[] bytes=new byte[recorded.Length*2+7000];
             Buffer.BlockCopy(recorded,0,bytes,0,recorded.Length*2);
             using(var stream=new MemoryStream(bytes))
@@ -86,7 +104,28 @@ internal static class LocalRecognizer
                 RecognitionResult result;
                 while((result=engine.Recognize())!=null && caption.Length<112)
                 {
-                    if(result.Confidence>=.42f)caption+=result.Text.Replace(" ","");
+                    string text=result.Text.Replace(" ","");
+#if SYSTEM_SPEECH
+                    if(result.Confidence<.42f && result.Confidence>=.25f && caption.Length==0 &&
+                       result.Grammar!=null && result.Grammar.Name=="自由对话" && result.Text.Length<=32){
+                        // Only retry dictation that already names a teammate, a cooking verb
+                        // and a specific dish. Do not turn arbitrary chatter into commands.
+                        var clue=Regex.Match(Normalize(text),@"^(小满|林野)(?:帮我|去)?(做|煮).{1,5}?(肉汤|肉丸|饺子|兔肉炖菜|什锦干果)$");
+                        if(clue.Success){
+                            using(var retry=new MemoryStream(bytes))
+                            using(var recipes=Speech.Recognizer(true,true)){
+                                recipes.SetInputToAudioStream(retry,new SpeechAudioFormatInfo(16000,AudioBitsPerSample.Sixteen,AudioChannel.Mono));
+                                var candidate=recipes.Recognize();
+                                if(candidate!=null && candidate.Confidence>=.94f){
+                                    string line=Normalize(candidate.Text.Replace(" ",""));
+                                    if(line.StartsWith(clue.Groups[1].Value) && line.EndsWith(clue.Groups[3].Value) &&
+                                       line.Contains(clue.Groups[2].Value) && recipes.Recognize()==null)return line;
+                                }
+                            }
+                        }
+                    }
+#endif
+                    if(result.Confidence>=.42f)caption+=text;
                 }
                 return Normalize(caption);
             }

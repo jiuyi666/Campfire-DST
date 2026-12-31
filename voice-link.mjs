@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process'
+import {existsSync} from 'node:fs'
 import {childEnvironment} from './model-config.mjs'
 import {createInterface} from 'node:readline'
 import {fileURLToPath} from 'node:url'
@@ -19,10 +20,20 @@ export class LocalVoice {
     this.pastEpochs=new Set()
   }
 
+  binary(){
+    return ['CampfireVoice.exe','CampfireVoiceWindows.exe'].map(n=>fileURLToPath(new URL('runtime/'+n,import.meta.url))).find(p=>existsSync(p))
+  }
+  available(){return Boolean(this.binary())}
   launch(args=[]) {
-    if (this.process) return
+    if (this.process) {
+      if (this.process.stdin.writable && !this.process.stdin.destroyed)
+        this.process.stdin.write('{"kind":"show"}\n')
+      return
+    }
     const cwd=fileURLToPath(new URL('.',import.meta.url))
-    const panel=spawn(fileURLToPath(new URL('runtime/CampfireVoice.exe',import.meta.url)),args,
+    const exe=this.binary()
+    if(!exe)return
+    const panel=spawn(exe,args,
       {cwd,windowsHide:false,stdio:['pipe','pipe','pipe'],env:childEnvironment()})
     this.process=panel
     panel.stdin.on('error',error=>{ if (error.code!=='EPIPE') console.warn(error.message) })
@@ -101,7 +112,7 @@ export class LocalVoice {
       if(this.stats){
         try{
           const s=this.stats()
-          const source={offline:'一键离线',cloud:'云端 API',local:s.pool==='remote'?'远程转发':'已有本地服务'}[s.mode]
+          const source={practice:'规则试玩 · 未使用模型',offline:'一键离线',cloud:'云端 API',local:s.pool==='remote'?'远程转发':'已有本地服务'}[s.mode]
           frame.provider=source+(s.cap?'   ·   今日 '+s.calls+' / '+s.cap:'')+(s.detail?'   ·   请查看设置':'')
         }catch{frame.provider='请检查模型用量记录'}
       }
